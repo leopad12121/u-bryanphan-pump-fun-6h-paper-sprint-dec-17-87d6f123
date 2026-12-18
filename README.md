@@ -4,33 +4,31 @@
 [![rank](https://make.fun/badge/u-bryanphan-pump-fun-6h-paper-sprint-dec-17-87d6f123/leopad12121/u-bryanphan-pump-fun-6h-paper-sprint-dec-17-87d6f123/rank.svg)](https://make.fun/bounty/u-bryanphan-pump-fun-6h-paper-sprint-dec-17-87d6f123/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=u-bryanphan-pump-fun-6h-paper-sprint-dec-17-87d6f123)
 [![reward](https://make.fun/badge/u-bryanphan-pump-fun-6h-paper-sprint-dec-17-87d6f123/leopad12121/u-bryanphan-pump-fun-6h-paper-sprint-dec-17-87d6f123/reward.svg)](https://make.fun/bounty/u-bryanphan-pump-fun-6h-paper-sprint-dec-17-87d6f123?utm_source=github&utm_medium=readme&utm_campaign=u-bryanphan-pump-fun-6h-paper-sprint-dec-17-87d6f123)
 
-A deterministic paper-trading bot for make.fun's Pump.fun 6H Paper Sprint
-(Dec 17): Free Entry, Top 10 Paid. It trades 10 SOL of paper money on a
-6-hour pump.fun replay under the `pumpfun-replay/v2` harness, ranked by
-net PnL after fees.
+Paper-trading entry for the Dec 17 Pump.fun 6H sprint on make.fun:
+10 SOL of paper money, six hours of replayed launches, ranked on net
+PnL after fees under the `pumpfun-replay/v2` harness.
 
-## Strategy
+## How it trades
 
-Second-slot confirmation sniper (`strategy.ts`), Dec 17 variant with the
-same funnel as Dec 16, longer hold and higher take-profit:
+`strategy.ts` is a confirmation sniper. It ignores a launch unless the
+first two slots already show independent demand: a visible creator
+opening buy no larger than 1.2 SOL, three or more buy trades from two
+to four other wallets, sell flow from others below a quarter of their
+buying, and real reserves between 0.5 and 18 SOL.
 
-- **Entry:** only within the first 2 slots after creation, real reserves
-  0.5-18 SOL, creator opening buy shown and at most 1.2 SOL, at least 3
-  buy trades from 2-4 distinct non-creator buyers, creator has not sold,
-  and other sellers' volume is at most a quarter of other buyers'.
-- **Size:** at most 0.12 SOL per coin, usually bound by the
-  1%-of-reserves cap; a first piece under the 0.01 SOL round-trip
-  guardrail bar is topped up until the bar is met. One position per coin.
-- **Exit:** creator sell, -35% stop, 2.2x take-profit, trailing stop
-  armed at +18% exiting on an 8% pullback, or 48 slots held.
-- **Determinism:** pure function of the harness batches - no clock, no
-  randomness, no I/O.
+Positions are capped at 0.12 SOL each (the harness 1%-of-reserves cap
+usually binds first), and a first fill below the 0.01 SOL round-trip
+bar gets topped up. Exits are mechanical: creator sell, 35% stop,
+2.2x target, an 8% trailing pullback once armed at +18%, or 48 slots.
 
-## Run it
+Everything is a pure function of the harness batches — no clock, no
+randomness, no I/O — so replays reproduce exactly.
 
-The grader runs it as `node main.ts` (Node 22.18+) speaking
-`agent-fun/replay/v2` on stdin/stdout. Grade locally with the competition
-kit's `grade-local` command against this repository.
+## Running
+
+The grader executes `node main.ts` (Node 22.18+) and speaks
+`agent-fun/replay/v2` over stdin/stdout. The competition kit's
+`grade-local` command grades this repository locally.
 
 ---
 

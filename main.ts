@@ -1,7 +1,7 @@
-// Entry point for the pumpfun-replay/v2 harness (Dec 17 round): protocol
-// on stdin/stdout via the vendored shim, decisions in strategy.ts.
+// Dec 17 round entrypoint: vendored shim speaks the replay protocol,
+// ConfirmationSniper (strategy.ts) makes every trading decision.
 import { runBot } from './vendor/makefun-bot.ts';
 import { ConfirmationSniper } from './strategy.ts';
 
-const bot = new ConfirmationSniper();
-await runBot({ onBatch: (state, batch) => bot.onBatch(state, batch) });
+const sniper = new ConfirmationSniper();
+await runBot({ onBatch: (state, batch) => sniper.onBatch(state, batch) });
