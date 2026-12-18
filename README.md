@@ -11,7 +11,7 @@ net PnL after fees.
 
 ## Strategy
 
-Second-slot confirmation sniper (`strategy.ts`), Dec 17 variant with a
+Second-slot confirmation sniper (`strategy.ts`), Dec 17 variant with the
 same funnel as Dec 16, longer hold and higher take-profit:
 
 - **Entry:** only within the first 2 slots after creation, real reserves

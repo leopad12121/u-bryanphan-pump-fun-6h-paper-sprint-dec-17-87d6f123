@@ -1,27 +1,27 @@
-// Second-slot confirmation sniper for pumpfun-replay/v2 (Dec 17 round).
+// Confirmation sniper for pumpfun-replay/v2, Dec 17 round (salvage rewrite, same parameters).
 //
-// Fresh variant, deliberately tighter than earlier launch snipers: a coin
-// must show a modest creator opening buy, at least three non-creator buy
-// trades from at least two wallets, and almost no sell flow, all inside
-// the first two slots, with real reserves in a middle band (neither dust
-// nor already-run). Positions are small (0.12 SOL ceiling, usually bound
-// by the harness 1%-of-reserves cap) and exits are mechanical: creator
-// sell, -35% stop, 1.9x take-profit, a trailing stop armed at +18% that
-// exits on a 8% pullback, or 40 slots held, whichever comes first.
-// Pure function of the batches fed in: no clock, no randomness, no I/O.
+// Idea: only buy launches that already show independent confirmation in
+// their first two slots — a modest creator opening buy, at least three
+// non-creator buy trades spread over 2-4 wallets, negligible sell flow,
+// and real reserves in a middle band (not dust, not already run up).
+// Size is capped at 0.12 SOL (usually the harness 1%-of-reserves cap
+// binds first), with top-ups until the round-trip guardrail bar is met.
+// Exits are mechanical: creator sells, -35% stop, 2.2x take-profit, a
+// trailing stop armed at +18% that fires on an 8% pullback, or 48 slots
+// held. Pure function of the batches: no clock, no randomness, no I/O.
 
 import type { Batch, BotState, OrderInput, Pubkey } from './vendor/makefun-bot.ts';
 
 const ENTRY_WINDOW_SLOTS = 2;
-const MIN_REAL_RESERVE = 500_000_000n;
-const MAX_REAL_RESERVE = 18_000_000_000n;
-const MAX_CREATOR_BUY = 1_200_000_000n;
+const MIN_REAL_RESERVE = 500_000_000n; // 0.5 SOL
+const MAX_REAL_RESERVE = 18_000_000_000n; // 18 SOL
+const MAX_CREATOR_BUY = 1_200_000_000n; // 1.2 SOL
 const MIN_OTHER_BUY_TRADES = 3;
 const MIN_OTHER_BUYERS = 2;
 const MAX_OTHER_BUYERS = 4;
-const TARGET_SPEND = 120_000_000n;
+const TARGET_SPEND = 120_000_000n; // 0.12 SOL ceiling per coin
 const MIN_PIECE = 5_000_000n;
-const ROUND_TRIP_BAR = 10_000_000n;
+const ROUND_TRIP_BAR = 10_000_000n; // 0.01 SOL guardrail bar
 const TOPUP_WINDOW_SLOTS = 24;
 const MAX_HOLD_SLOTS = 48;
 const STOP_LOSS_RATIO = 0.65;
@@ -55,6 +55,16 @@ export class ConfirmationSniper {
   #orderSeq = 0;
 
   onBatch(state: BotState, batch: Batch): OrderInput[] {
+    this.#reconcileFills(state, batch);
+    for (const ev of batch.events) this.#observe(ev);
+    const orders: OrderInput[] = [];
+    this.#exits(state, batch, orders);
+    this.#entries(state, batch, orders);
+    return orders.slice(0, state.hello.caps.max_orders_per_batch);
+  }
+
+  // A buy that did not fill must not count toward spent / entered.
+  #reconcileFills(state: BotState, batch: Batch): void {
     for (const fill of batch.fills) {
       const sent = this.#sentBuys.get(fill.client_id);
       if (!sent) continue;
@@ -69,11 +79,6 @@ export class ConfirmationSniper {
         coin.firstBuySlot = -1;
       }
     }
-    for (const ev of batch.events) this.#observe(ev);
-    const orders: OrderInput[] = [];
-    this.#exits(state, batch, orders);
-    this.#entries(state, batch, orders);
-    return orders.slice(0, state.hello.caps.max_orders_per_batch);
   }
 
   #observe(ev: Batch['events'][number]): void {
@@ -104,6 +109,7 @@ export class ConfirmationSniper {
     } else {
       coin.soldByOthers += amount;
     }
+    // Candidate latch: evaluated only inside the entry window.
     if (!coin.candidate && !coin.entered && ev.slot - coin.createdSlot <= ENTRY_WINDOW_SLOTS) {
       coin.candidate =
         coin.realReserve >= MIN_REAL_RESERVE &&
@@ -117,6 +123,7 @@ export class ConfirmationSniper {
     }
   }
 
+  // Mark-to-market value of the holding divided by its cost.
   #ratio(state: BotState, mint: Pubkey): number | null {
     const holding = state.positions.get(mint);
     const curve = state.curves.get(mint);
@@ -168,6 +175,7 @@ export class ConfirmationSniper {
         topups.push(coin);
       }
     }
+    // Strongest independent buying first; earlier creation breaks ties.
     fresh.sort((a, b) => a.boughtByOthers === b.boughtByOthers
       ? a.createdSlot - b.createdSlot
       : a.boughtByOthers > b.boughtByOthers ? -1 : 1);
@@ -191,6 +199,7 @@ export class ConfirmationSniper {
       if (place(coin)) { coin.entered = true; coin.firstBuySlot = batch.slot; freeSlots -= 1; }
     }
     for (const coin of topups) place(coin);
+    // Periodic cleanup so the coin map cannot grow without bound.
     if (batch.seq % 512 === 0) {
       for (const [mint, coin] of this.#coins) {
         if (!coin.entered && batch.slot - coin.createdSlot > ENTRY_WINDOW_SLOTS) this.#coins.delete(mint);
